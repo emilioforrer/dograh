@@ -22,7 +22,7 @@ from api.enums import (
     WorkflowRunMode,
     WorkflowStatus,
 )
-from api.schemas.workflow import WorkflowRunResponseSchema
+from api.schemas.workflow import WorkflowRunListItemSchema, WorkflowRunResponseSchema
 from api.schemas.workflow_configurations import WorkflowConfigurationDefaults
 from api.sdk_expose import sdk_expose
 from api.services.auth.depends import get_user
@@ -1505,7 +1505,7 @@ async def get_workflow_run(
 
 
 class WorkflowRunsResponse(BaseModel):
-    runs: List[WorkflowRunResponseSchema]
+    runs: List[WorkflowRunListItemSchema]
     total_count: int
     page: int
     limit: int
