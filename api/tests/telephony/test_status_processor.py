@@ -119,6 +119,57 @@ async def test_running_terminal_status_does_not_enqueue_workflow_completion(
 
 
 @pytest.mark.asyncio
+async def test_failed_call_persists_ari_cause_fields_in_callback_log(
+    no_disposition_mapping,
+):
+    """ARI extra keys are stored verbatim on the telephony callback log entry.
+
+    The ARI destruction path ships ``ari_cause``, ``ari_cause_txt`` and
+    ``tech_cause`` (Asterisk's raw SIP response code) through
+    ``StatusCallbackRequest.extra``; the shared processor must keep them on
+    the persisted ``telephony_status_callbacks`` entry unchanged.
+    """
+    workflow_run = SimpleNamespace(
+        id=321,
+        campaign_id=None,
+        queued_run_id=None,
+        state=WorkflowRunState.INITIALIZED.value,
+        is_completed=False,
+        logs={"telephony_status_callbacks": []},
+        gathered_context={"call_tags": []},
+        workflow=SimpleNamespace(organization_id=7),
+    )
+    status = StatusCallbackRequest(
+        call_id="call-321",
+        status=TelephonyCallStatus.FAILED,
+        duration="0",
+        extra={"ari_cause": 17, "ari_cause_txt": "User busy", "tech_cause": "503"},
+    )
+
+    with (
+        patch("api.services.telephony.status_processor.db_client") as mock_db,
+        patch(
+            "api.services.telephony.status_processor.campaign_call_dispatcher"
+        ) as mock_dispatcher,
+        patch(
+            "api.services.telephony.status_processor.enqueue_job",
+            new_callable=AsyncMock,
+        ),
+    ):
+        mock_db.get_workflow_run_by_id = AsyncMock(return_value=workflow_run)
+        mock_db.update_workflow_run = AsyncMock()
+        mock_dispatcher.release_call_slot = AsyncMock(return_value=True)
+
+        await _process_status_update(321, status)
+
+    log_update = mock_db.update_workflow_run.await_args_list[0].kwargs
+    callback_log = log_update["logs"]["telephony_status_callbacks"][0]
+    assert callback_log["tech_cause"] == "503"
+    assert callback_log["ari_cause"] == 17
+    assert callback_log["ari_cause_txt"] == "User busy"
+
+
+@pytest.mark.asyncio
 async def test_failed_call_records_twilio_sip_and_error_codes(
     no_disposition_mapping,
 ):
