@@ -32,6 +32,7 @@ from api.schemas.prompt_preview import (
 from api.schemas.workflow import (
     WorkflowLayoutRequest,
     WorkflowLayoutResponse,
+    WorkflowRunListItemSchema,
     WorkflowRunResponseSchema,
 )
 from api.schemas.workflow_configurations import WorkflowConfigurationDefaults
@@ -1630,7 +1631,7 @@ async def get_workflow_run(
 
 
 class WorkflowRunsResponse(BaseModel):
-    runs: List[WorkflowRunResponseSchema]
+    runs: List[WorkflowRunListItemSchema]
     total_count: int
     page: int
     limit: int

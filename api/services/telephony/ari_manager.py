@@ -615,7 +615,11 @@ class ARIConnection:
                 # record their outcome. Connected calls retain pipeline outcomes.
                 asyncio.create_task(
                     self._release_destroyed_channel(
-                        channel_id, cause, cause_txt, entered_stasis=entered_stasis
+                        channel_id,
+                        cause,
+                        cause_txt,
+                        tech_cause=tech_cause,
+                        entered_stasis=entered_stasis,
                     )
                 )
 
@@ -638,6 +642,7 @@ class ARIConnection:
         cause: int,
         cause_txt: str,
         *,
+        tech_cause: str = "unknown",
         entered_stasis: bool = False,
     ) -> None:
         """Finalize unconnected calls and release destroyed channels' slots."""
@@ -684,7 +689,18 @@ class ARIConnection:
                             call_id=channel_id,
                             status=status,
                             duration="0",
-                            extra={"ari_cause": cause, "ari_cause_txt": cause_txt},
+                            extra={
+                                "ari_cause": cause,
+                                "ari_cause_txt": cause_txt,
+                                # Persist as a string so the value reads
+                                # uniformly next to the "unknown" fallback:
+                                # Asterisk sends a JSON number on some
+                                # versions, and an explicit null in the
+                                # event must not become the literal "None".
+                                "tech_cause": (
+                                    "unknown" if tech_cause is None else str(tech_cause)
+                                ),
+                            },
                         ),
                     )
                     logger.info(
