@@ -78,7 +78,7 @@ from api.services.pipecat.agent_runtime_factory import AgentRuntimeFactory
         ),
         (
             "SonioxSTTConfiguration",
-            "SonioxSTTService",
+            "DograhSonioxSTTService",
             {"language": "pt"},
             {"language_hints": [Language.PT]},
         ),
