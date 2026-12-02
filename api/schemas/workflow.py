@@ -60,3 +60,20 @@ class WorkflowRunResponseSchema(BaseModel):
     call_type: CallType
     logs: Dict[str, Any] | None = None
     annotations: Dict[str, Any] | None = None
+
+
+class WorkflowRunListItemSchema(WorkflowRunResponseSchema):
+    """Run-list item shape: the base run schema plus a derived tech_cause.
+
+    ``tech_cause`` is Asterisk's raw SIP response code for a failed outbound
+    ARI call, taken from the last telephony status callback log entry that
+    recorded it and normalized to a string at persistence — so it reads
+    uniformly next to the ``"unknown"`` fallback recorded when an eligible
+    ARI event omitted the value. It is ``None`` when no callback recorded
+    the field. Defined only for
+    ``GET /api/v1/workflow/{workflow_id}/runs``; the detail and campaign
+    responses keep using the base schema and expose the value only through
+    ``logs``.
+    """
+
+    tech_cause: str | None = None

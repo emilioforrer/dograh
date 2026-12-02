@@ -15,7 +15,7 @@ from api.db.models import (
     WorkflowRunModel,
 )
 from api.enums import CallType, StorageBackend, WorkflowRunMode, WorkflowRunState
-from api.schemas.workflow import WorkflowRunResponseSchema
+from api.schemas.workflow import WorkflowRunListItemSchema
 from api.services.workflow.run_usage_response import format_public_cost_info
 from api.utils.recording_artifacts import get_recording_storage_key
 
@@ -48,6 +48,27 @@ def merge_run_extra(stored_extra: dict | None, extra: dict) -> dict:
     ):
         updates.pop("workflow_completion")
     return {**stored_extra, **updates}
+
+
+def derive_run_tech_cause(logs: dict | None) -> str | None:
+    """Return the run's ``tech_cause`` from its telephony status callback logs.
+
+    The value is Asterisk's raw SIP response code, normalized to a string
+    when the ARI destruction path persists it. When several callbacks
+    recorded it, the last entry wins; missing logs, an empty callback list,
+    or no usable entry yield ``None``. An explicitly null value counts as
+    not recorded, and any non-string value left by rows persisted before
+    normalization is stringified here. Read-only over already-loaded data,
+    so run-list serialization stays free of extra queries.
+    """
+    callbacks = (logs or {}).get("telephony_status_callbacks") or []
+    for callback in reversed(callbacks):
+        if not isinstance(callback, dict):
+            continue
+        value = callback.get("tech_cause")
+        if value is not None:
+            return str(value)
+    return None
 
 
 class WorkflowRunClient(BaseDBClient):
@@ -390,7 +411,7 @@ class WorkflowRunClient(BaseDBClient):
         filters: Optional[List[Dict[str, Any]]] = None,
         sort_by: Optional[str] = None,
         sort_order: Optional[str] = "desc",
-    ) -> tuple[list[WorkflowRunResponseSchema], int]:
+    ) -> tuple[list[WorkflowRunListItemSchema], int]:
         async with self.async_session() as session:
             # Build base query
             base_query = (
@@ -422,7 +443,7 @@ class WorkflowRunClient(BaseDBClient):
                 base_query.order_by(order_clause).limit(limit).offset(offset)
             )
             runs = [
-                WorkflowRunResponseSchema.model_validate(
+                WorkflowRunListItemSchema.model_validate(
                     {
                         "id": run.id,
                         "workflow_id": run.workflow_id,
@@ -445,6 +466,7 @@ class WorkflowRunClient(BaseDBClient):
                         "initial_context": run.initial_context,
                         "gathered_context": run.gathered_context,
                         "call_type": run.call_type,
+                        "tech_cause": derive_run_tech_cause(run.logs),
                     }
                 )
                 for run in result.scalars().all()

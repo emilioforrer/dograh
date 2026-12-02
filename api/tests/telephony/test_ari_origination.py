@@ -131,6 +131,93 @@ async def test_destroy_before_originate_response_reaches_terminal_processing(
     assert ari_call.mappings == {}
 
 
+_ABSENT = object()  # Asterisk omitted the field entirely
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("event_tech_cause", "expected_tech_cause"),
+    [
+        ("503", "503"),
+        (480, "480"),
+        (_ABSENT, "unknown"),
+        (None, "unknown"),
+    ],
+    ids=["string", "numeric", "absent", "explicit_null"],
+)
+async def test_channel_destroyed_persists_ari_tech_cause(
+    ari_call, monkeypatch, event_tech_cause, expected_tech_cause
+):
+    """ChannelDestroyed tech_cause reaches the status callback extra.
+
+    The SIP trunk response code is persisted as a string alongside the ARI
+    cause, whatever JSON type Asterisk sent, so it reads uniformly next to
+    the "unknown" fallback preserved when Asterisk omits the field (or
+    sends an explicit null).
+    """
+    connection = ari_manager.ARIConnection(
+        organization_id=1,
+        telephony_configuration_id=10,
+        ari_endpoint="http://asterisk.test:8088",
+        app_name="dograh",
+        app_password="secret",
+    )
+    connection._redis_client = ari_call.redis
+    monkeypatch.setattr(
+        connection, "_get_transfer_id_for_channel", AsyncMock(return_value=None)
+    )
+    run = SimpleNamespace(
+        mode="ari",
+        call_type="outbound",
+        initial_context={"telephony_configuration_id": 10},
+        gathered_context={},
+        state="initialized",
+        is_completed=False,
+    )
+    monkeypatch.setattr(
+        ari_manager,
+        "db_client",
+        SimpleNamespace(get_workflow_run=AsyncMock(return_value=run)),
+    )
+    process_status = AsyncMock()
+    monkeypatch.setattr(ari_manager, "_process_status_update", process_status)
+    released = asyncio.Event()
+    release = connection._release_destroyed_channel
+
+    async def handle_destroy(*args, **kwargs):
+        try:
+            await release(*args, **kwargs)
+        finally:
+            released.set()
+
+    monkeypatch.setattr(connection, "_release_destroyed_channel", handle_destroy)
+
+    channel_id = "destroyed-channel"
+    await connection._set_channel_run(channel_id, str(RUN_ID))
+
+    event = {
+        "type": "ChannelDestroyed",
+        "channel": {"id": channel_id},
+        "cause": 17,
+        "cause_txt": "User busy",
+    }
+    if event_tech_cause is not _ABSENT:
+        event["tech_cause"] = event_tech_cause
+    await connection._handle_event(json.dumps(event))
+    await asyncio.wait_for(released.wait(), timeout=2)
+
+    process_status.assert_awaited_once()
+    run_id, status = process_status.call_args.args
+    assert run_id == RUN_ID
+    assert status.call_id == channel_id
+    assert status.status == TelephonyCallStatus.BUSY
+    assert status.extra == {
+        "ari_cause": 17,
+        "ari_cause_txt": "User busy",
+        "tech_cause": expected_tech_cause,
+    }
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("workflow_run_id", [RUN_ID, None])
 async def test_origination_uses_a_unique_registered_id(ari_call, workflow_run_id):
