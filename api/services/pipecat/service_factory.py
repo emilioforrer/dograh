@@ -45,6 +45,7 @@ from api.services.pipecat.google_credentials import (
 from api.services.pipecat.minimax_tts import MiniMaxCachingWebsocketTTSService
 from api.services.pipecat.murf_tts import MurfTTSService
 from api.services.pipecat.openai_spoken_tool_calls import OpenAISpokenToolCallMixin
+from api.services.pipecat.soniox_stt import DograhSonioxSTTService
 from api.services.pipecat.spoken_tool_calls import SpokenToolCallMixin
 from api.services.pipecat.tts_cache.runtime import get_speech_cache
 from api.utils.url_security import validate_user_configured_service_url
@@ -133,7 +134,6 @@ from pipecat.services.smallest.stt import SmallestSTTService, SmallestSTTSetting
 from pipecat.services.smallest.tts import SmallestTTSService, SmallestTTSSettings
 from pipecat.services.soniox.stt import (
     SonioxContextObject,
-    SonioxSTTService,
     SonioxSTTSettings,
 )
 from pipecat.services.speaches.llm import SpeachesLLMService as BaseSpeachesLLMService
@@ -822,11 +822,10 @@ def create_stt_service(
         settings_kwargs = {"model": user_config.stt.model, **configurable_settings}
         if keyterms:
             settings_kwargs["context"] = SonioxContextObject(terms=keyterms)
-        return SonioxSTTService(
+        return DograhSonioxSTTService(
             api_key=user_config.stt.api_key,
             settings=SonioxSTTSettings(**settings_kwargs),
-            # Local VAD ends the turn and triggers Soniox finalize; Soniox's own
-            # endpoint detection stays off so turn strategies behave as for Nova.
+            # Local VAD ends the turn; Soniox endpoints only end transcripts the VAD missed.
             vad_force_turn_endpoint=True,
             sample_rate=audio_config.transport_in_sample_rate,
         )
