@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 from google.auth.credentials import AnonymousCredentials
 from openai import NotGiven as OpenAINotGiven
+from pipecat.services.anthropic.llm import AnthropicLLMService, _apply_sampling_settings
 from pydantic import ValidationError
 
 from api.schemas.ai_model_configuration import (
@@ -56,6 +57,11 @@ def _request_temperature(service):
         return None if isinstance(value, OpenAINotGiven) else value
     if hasattr(service, "_build_generation_params"):
         return service._build_generation_params().get("temperature")
+    if isinstance(service, AnthropicLLMService):
+        # Anthropic carries sampling settings in the request's extra_body.
+        params = {}
+        _apply_sampling_settings(params, service._settings)
+        return params.get("extra_body", {}).get("temperature")
     return service._build_inference_config().get("temperature")
 
 
@@ -67,7 +73,18 @@ def test_saved_temperature_reaches_provider_request(provider, temperature):
     saved = EffectiveAIModelConfiguration(llm=config).model_dump_json(exclude_none=True)
     reloaded = EffectiveAIModelConfiguration.model_validate_json(saved)
     service = create_llm_service(reloaded)
-    assert _request_temperature(service) == temperature
+    # The direct Anthropic default, claude-haiku-5-5, does not accept temperature.
+    expected = None if provider == "anthropic" else temperature
+    assert _request_temperature(service) == expected
+
+
+@pytest.mark.parametrize("model", ["claude-haiku-4-5", "claude-sonnet-4-5"])
+@pytest.mark.parametrize("temperature", [0.0, 0.73, 1.0])
+def test_older_direct_claude_models_send_selected_temperature(model, temperature):
+    config = _config("anthropic", model=model, temperature=temperature)
+    saved = EffectiveAIModelConfiguration(llm=config).model_dump_json(exclude_none=True)
+    reloaded = EffectiveAIModelConfiguration.model_validate_json(saved)
+    assert _request_temperature(create_llm_service(reloaded)) == temperature
 
 
 @pytest.mark.parametrize("provider", PROVIDERS)
@@ -86,6 +103,7 @@ def test_omitted_temperature_preserves_existing_factory_defaults(provider):
         "dograh": None,
         "speaches": None,
         "aws_bedrock": None,
+        "anthropic": None,
         "minimax": 1.0,
         "sarvam": 0.5,
     }.get(provider, 0.1)
@@ -110,6 +128,8 @@ def test_invalid_temperature_is_rejected(provider, temperature):
         ("aws_bedrock", "us.amazon.nova-pro-v1:0", 1),
         ("openrouter", "anthropic/claude-sonnet-4", 1),
         ("openrouter", "openai/gpt-4.1", 2),
+        ("anthropic", "claude-haiku-4-5", 1),
+        ("anthropic", "claude-sonnet-4-5", 1),
     ],
 )
 def test_model_specific_upper_bound(provider, model, maximum):
@@ -170,6 +190,10 @@ def test_sparse_temperature_serialization_distinguishes_unset_from_explicit_null
         ("openrouter", "anthropic/claude-opus-4.7"),
         ("openrouter", "anthropic/claude-sonnet-5"),
         ("aws_bedrock", "us.anthropic.claude-opus-4-7-v1:0"),
+        ("anthropic", "claude-haiku-5-5"),
+        ("anthropic", "claude-sonnet-5-5"),
+        ("anthropic", "claude-opus-5-5"),
+        ("anthropic", "claude-opus-4-7"),
         ("google", "gemini-3.6-flash"),
         ("google_vertex", "gemini-3.8-flash"),
     ],

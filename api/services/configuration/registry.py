@@ -128,6 +128,7 @@ class ServiceProviders(str, Enum):
     MURF = "murf"
     SPEECHIFY = "speechify"
     SONIOX = "soniox"
+    ANTHROPIC = "anthropic"
 
 
 @dataclass(frozen=True)
@@ -190,6 +191,7 @@ class BaseServiceConfiguration(BaseModel):
         ServiceProviders.MURF,
         ServiceProviders.SPEECHIFY,
         ServiceProviders.SONIOX,
+        ServiceProviders.ANTHROPIC,
     ]
     api_key: str | list[str]
 
@@ -429,6 +431,7 @@ OPENROUTER_PROVIDER = Provider("openrouter", "Open Router")
 AZURE_OPENAI_PROVIDER = Provider("azure", "Azure OpenAI")
 DOGRAH_PROVIDER = Provider("dograh", "Dograh")
 AWS_BEDROCK_PROVIDER = Provider("aws_bedrock", "AWS Bedrock")
+ANTHROPIC_PROVIDER = Provider("anthropic", "Anthropic")
 GOOGLE_VERTEX_PROVIDER = Provider("google_vertex", "Google Vertex")
 GROK_REALTIME_PROVIDER = Provider("grok_realtime", "Grok")
 ULTRAVOX_REALTIME_PROVIDER = Provider("ultravox_realtime", "Ultravox")
@@ -540,6 +543,7 @@ AWS_BEDROCK_MODELS = [
     "us.anthropic.claude-3-5-sonnet-20241022-v2:0",
     "us.anthropic.claude-haiku-4-5-20251001-v1:0",
 ]
+ANTHROPIC_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
 
 
 @register_llm(provider=OPENAI_PROVIDER)
@@ -598,6 +602,24 @@ class GoogleLLMService(BaseChatLLMConfiguration):
         default="gemini-3.5-flash",
         description="Gemini model on Google AI Studio (not Vertex).",
         json_schema_extra={"examples": GOOGLE_MODELS, "allow_custom_input": True},
+    )
+
+
+@register_llm(provider=ANTHROPIC_PROVIDER)
+class AnthropicLLMConfiguration(BaseChatLLMConfiguration):
+    """Claude through the Anthropic API."""
+
+    temperature: float | None = temperature_field("anthropic", None)
+    provider: Literal[ServiceProviders.ANTHROPIC] = ServiceProviders.ANTHROPIC
+    model: str = Field(
+        default="claude-haiku-5-5",
+        description="Claude model on the Anthropic API.",
+        json_schema_extra={"examples": ANTHROPIC_MODELS, "allow_custom_input": True},
+    )
+    # Blank uses Pipecat's model default: effort "low" on claude-haiku-5-5.
+    reasoning_effort: Literal["low", "medium", "high"] | None = Field(
+        default=None,
+        description="Claude effort. Leave blank for the model's default (low on Haiku 5.5).",
     )
 
 
@@ -1248,6 +1270,7 @@ LLMConfig = Annotated[
         HuggingFaceLLMConfiguration,
         MiniMaxLLMConfiguration,
         SarvamLLMConfiguration,
+        AnthropicLLMConfiguration,
     ],
     Field(discriminator="provider"),
 ]
