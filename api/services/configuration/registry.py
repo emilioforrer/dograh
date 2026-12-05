@@ -1994,6 +1994,15 @@ class XAITTSConfiguration(BaseServiceConfiguration):
         description="BCP-47 language code for synthesis (e.g. 'en', 'fr', 'de'), or 'auto' for automatic language detection.",
         json_schema_extra={"allow_custom_input": True},
     )
+    speed: float | None = Field(
+        default=None,
+        ge=0.7,
+        le=1.5,
+        description=(
+            "Speaking rate multiplier (1.0 is normal speed). Leave blank to use "
+            "xAI's default."
+        ),
+    )
 
     @computed_field
     @property

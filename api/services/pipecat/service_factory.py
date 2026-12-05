@@ -1273,11 +1273,13 @@ def create_tts_service(
                 pipecat_language = Language(language_code)
             except ValueError:
                 pipecat_language = Language.EN
+        speed = getattr(user_config.tts, "speed", None)
         return XAITTSService(
             api_key=user_config.tts.api_key,
             settings=XAIWebsocketTTSSettings(
                 voice=voice,
                 language=pipecat_language,
+                speed=speed,
             ),
             skip_text_types=["recording_router", "recording"],
             silence_time_s=1.0,
