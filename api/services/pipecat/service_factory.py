@@ -1273,11 +1273,13 @@ def create_tts_service(
                 pipecat_language = Language(language_code)
             except ValueError:
                 pipecat_language = Language.EN
+        speed = getattr(user_config.tts, "speed", None)
         return XAITTSService(
             api_key=user_config.tts.api_key,
             settings=XAIWebsocketTTSSettings(
                 voice=voice,
                 language=pipecat_language,
+                speed=speed,
             ),
             skip_text_types=["recording_router", "recording"],
             silence_time_s=1.0,
@@ -1411,6 +1413,7 @@ def create_llm_service_from_provider(
     bill_to: str | None = None,
     provider_order: list[str] | None = None,
     usage_context: str | None = None,
+    reasoning_effort: str | None = None,
 ):
     """Create an LLM service from explicit provider/model/api_key.
 
@@ -1420,6 +1423,8 @@ def create_llm_service_from_provider(
         usage_context: Optional tag describing what the LLM instance is used for
             (e.g. "voicemail_detection"). Sent as request metadata by the Dograh
             provider; ignored by other providers.
+        reasoning_effort: Reasoning level from the LLM configuration, for providers
+            that support it (Anthropic). None uses the model default.
     """
     # Vertex builds its endpoint from the location, so it is part of what this
     # service is, not a separate event. Resolved here to keep it on one line.
@@ -1571,6 +1576,21 @@ def create_llm_service_from_provider(
             correlation_id=correlation_id,
             usage_context=usage_context,
             settings=OpenAILLMSettings(model=model, **sampling_settings),
+        )
+    elif provider == ServiceProviders.ANTHROPIC.value:
+        # Without reasoning_effort, Pipecat applies its model default
+        # (effort "low" on claude-haiku-5-5).
+        from api.services.pipecat.anthropic_llm import DograhAnthropicLLMService
+
+        return DograhAnthropicLLMService(
+            api_key=api_key,
+            enable_direct_mode=enable_direct_mode,
+            settings=DograhAnthropicLLMService.Settings(
+                model=model,
+                enable_prompt_caching=True,
+                **sampling_settings,
+                **({"effort": reasoning_effort} if reasoning_effort else {}),
+            ),
         )
     elif provider == ServiceProviders.AWS_BEDROCK.value:
         return AWSBedrockLLMService(
@@ -2003,6 +2023,7 @@ def _create_single_llm_service(
         usage_context=usage_context,
         temperature=getattr(user_config.llm, "temperature", NOT_GIVEN),
         enable_direct_mode=enable_direct_mode,
+        reasoning_effort=getattr(user_config.llm, "reasoning_effort", None),
         **kwargs,
     )
     if isinstance(service, SpokenToolCallMixin):
