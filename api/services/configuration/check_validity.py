@@ -55,6 +55,7 @@ class UserConfigurationValidator:
             ServiceProviders.HOPPER.value: self._check_openai_api_key,
             ServiceProviders.DEEPGRAM.value: self._check_deepgram_api_key,
             ServiceProviders.GROQ.value: self._check_groq_api_key,
+            ServiceProviders.ANTHROPIC.value: self._check_anthropic_api_key,
             ServiceProviders.OPENROUTER.value: self._check_openrouter_api_key,
             ServiceProviders.INWORLD.value: self._check_inworld_api_key,
             ServiceProviders.ELEVENLABS.value: self._validate_elevenlabs_api_key,
@@ -380,6 +381,19 @@ class UserConfigurationValidator:
                 "Invalid Groq API key. The key was rejected by the Groq API. "
                 "Please check that your API key is correct and active. "
                 "You can verify your keys at https://console.groq.com/keys."
+            )
+
+    def _check_anthropic_api_key(self, model: str, api_key: str) -> bool:
+        """Validate an Anthropic key by listing one model."""
+        import anthropic
+
+        try:
+            anthropic.Anthropic(api_key=api_key).models.list(limit=1)
+            return True
+        except Exception:
+            raise ValueError(
+                "Invalid Anthropic API key. The key was rejected by the Anthropic API. "
+                "Please check that your API key is correct and active."
             )
 
     def _validate_elevenlabs_api_key(self, model: str, api_key: str) -> bool:

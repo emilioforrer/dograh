@@ -147,6 +147,11 @@ TEMPERATURE_POLICIES = {
         "maximum": 2.0,
         "docs_url": "https://docs.sarvam.ai/api-reference/chat/chat-completions-v1",
     },
+    "anthropic": {
+        "maximum": 1.0,
+        "docs_url": "https://platform.claude.com/docs/en/api/typescript/messages/create",
+        "model_constraints": CLAUDE_RULES,
+    },
 }
 
 
